@@ -16,3 +16,6 @@ build/
 
 # Environment
 .env
+
+# Pipeline outputs (large attention arrays + results)
+ragtruth_dream/
