@@ -33,6 +33,14 @@ cd /scratch/gilbreth/gonza982/fzz
 | `diff_Dream.ipynb` | Explores Dream-v0-Instruct-7B (diffusion LLM), captures attention during diffusion generation |
 | `diff_Dream_labeling.ipynb` | Runs Dream model on RAG-Truth dataset, labels outputs via OpenAI API |
 
+### Python Scripts
+
+| Script | Role |
+|---|---|
+| `ragtruth_dream_pipeline.py` | End-to-end data collection: generates Dream summaries on RAGTruth Summarization sources, captures per-layer attention at every `SAVE_INTERVAL` diffusion steps, labels via GPT, saves metadata to `ragtruth_dream/results.jsonl` and attention arrays to `ragtruth_dream/attention/{source_id}.npy` (float16, shape `(num_captured_steps, num_layers, seq_len, seq_len)`). Resume-safe: skips already-processed source_ids. Run with `--test N` for quick validation. |
+| `ragtruth_dream_tda_pipeline.py` | TDA classifier on the RAGTruth Dream dataset: loads stored `.npy` attention, takes the last diffusion step, builds zigzag filtration across the 28 layer dimension, computes H1 barcodes via pyfzz, sweeps persistence thresholds and vectorization methods, trains RandomForest. |
+| `test_attention.py` | Validates the Dream attention-capture hook: checks that hooks fire for all layers at correct diffusion steps, tensor shapes are `(1, 28, seq_len, seq_len)`, rows sum to 1, no NaN/Inf, and attention changes between steps. Run with the llms2 Python. |
+
 ### TDA Pipeline (core workflow)
 
 ```
@@ -65,12 +73,14 @@ Metrics: accuracy, AUC-ROC, F1, TPR@5%FPR
 - **Llama-3.2-3B** — primary answer generation model (NQ-Open experiments)
 - **Llama-3.1-8B** — used in eigenmethod and early detection notebooks
 - **Dream-v0-Instruct-7B** — diffusion LLM; uses `diffusion_generate()` instead of standard autoregressive generation, captures attention at every 24 diffusion steps
-- **GPT-4o-mini** — ground truth labeling (CORRECT / HALLUCINATION / N/A); requires `OPENAI_API_KEY` set via environment variable, not hardcoded
+- **GPT-4o-mini** — ground truth labeling for NQ-Open (CORRECT / HALLUCINATION / N/A); requires `OPENAI_API_KEY` set via environment variable, not hardcoded
+- **gpt-5.2** — labeler used in `ragtruth_dream_pipeline.py` (HALLUCINATION / NON-HALLUCINATION binary)
 
 ### Datasets
 
 - **NQ-Open** (`nq_open/NQ-open.dev.jsonl`) — 3,610 questions; gitignored, keep locally
 - **RAG-Truth** (`response.jsonl`, `source_info.jsonl`) — 17k model responses; gitignored, keep locally
+- **RAGTruth Dream** (`ragtruth_dream/`) — Dream-generated summaries with attention captures; `results.jsonl` tracks metadata/labels, `attention/` holds per-sample `.npy` files; gitignored
 - **Labeled outputs** (`nq_open/*_with_labels_*.json`) — preprocessed, tracked in git
 
 ### Key Parameters

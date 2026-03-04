@@ -187,6 +187,7 @@ def generate_with_attention(model, tokenizer, device, prompt):
             top_p=TOP_P,
             alg="entropy",
             alg_temp=0.0,
+            return_dict_in_generate=True,
         )
     finally:
         for h in hooks:
@@ -231,8 +232,8 @@ def label_with_gpt(client, source_text, response, max_retries=5) -> str:
                     {"role": "system", "content": _LABEL_SYSTEM},
                     {"role": "user",   "content": user_msg},
                 ],
-                temperature=0.0,
-                max_tokens=10,
+                temperature=1.0,
+                max_completion_tokens=10,
             )
             raw = completion.choices[0].message.content.strip().upper()
             # Robust parse: check for NON first (it contains HALLUCINATION too)
