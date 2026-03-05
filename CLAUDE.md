@@ -80,7 +80,11 @@ Metrics: accuracy, AUC-ROC, F1, TPR@5%FPR
 
 - **NQ-Open** (`nq_open/NQ-open.dev.jsonl`) — 3,610 questions; gitignored, keep locally
 - **RAG-Truth** (`response.jsonl`, `source_info.jsonl`) — 17k model responses; gitignored, keep locally
-- **RAGTruth Dream** (`ragtruth_dream/`) — Dream-generated summaries with attention captures; `results.jsonl` tracks metadata/labels, `attention/` holds per-sample `.npy` files; gitignored
+- **RAGTruth Dream** (`ragtruth_dream/`) — Dream-generated summaries with attention captures; gitignored
+  - `results.jsonl` — original run (943/943 done); attention in `attention/` — **INVALID**: captured without RoPE (see `fix_attention.txt`)
+  - `fixed_results.jsonl` — re-run with corrected hook (RoPE applied before Q·Kᵀ, correct KV head expansion order); attention in `fixed_attention/`; **in progress** (~646/943 done as of 2026-03-05, pipeline restarted)
+  - `barcodes/tp90/` — H1 barcode cache (layer-dimension zigzag, last diffusion step); computed on original (invalid) attention — will need recomputation after fixed pipeline completes
+  - `barcodes/tp90_diffstep/` — H1 barcode cache (diffusion-step zigzag, last layer); also computed on original attention
 - **Labeled outputs** (`nq_open/*_with_labels_*.json`) — preprocessed, tracked in git
 
 ### Key Parameters
@@ -94,6 +98,54 @@ Metrics: accuracy, AUC-ROC, F1, TPR@5%FPR
 | RF `n_estimators` | 500 | |
 | RF `max_depth` | 10 | |
 | `test_size` | 0.2 | Train/test split |
+
+## Current State (as of 2026-03-05)
+
+### Completed
+- **NQ-Open pipeline** fully done: generation (Llama-3.2-3B), TDA pipeline, early detection, triangles, eigenmethod notebooks all have outputs.
+  - Eigenmethod (Laplacian eigenvalues + PCA + LR): AUROC 0.708, accuracy 0.76 on NQ-Open dev.
+- **RAGTruth Dream — original data collection** (`results.jsonl`, `attention/`): 943/943 done, but **attention matrices were incorrect** (missing RoPE in hook, wrong KV head expansion order). Bug documented in `fix_attention.txt`.
+- **RAGTruth Dream — TDA classification on original (invalid) data**: ran as a baseline; results in `tda_pipeline.log` and `logs/ragtruth_tda_*.log` (see Results below).
+
+### In Progress
+- **RAGTruth Dream — fixed data collection** (`fixed_results.jsonl`, `fixed_attention/`): restarted 2026-03-05 00:51, ~646/943 done. PID 229397. Resume-safe; restart command:
+  ```bash
+  cd /scratch/gilbreth/gonza982/diffllms
+  OPENAI_API_KEY=<key> \
+    /scratch/gilbreth/gonza982/miniconda3/envs/llms2/bin/python ragtruth_dream_pipeline.py \
+    > logs/ragtruth_dream_pipeline_fixed_$(date +%Y%m%d_%H%M%S).log 2>&1 &
+  ```
+
+### Next Steps
+- Wait for fixed pipeline to finish (943 samples total, 943 sources of type "Summary").
+- Recompute barcodes from `fixed_attention/` (delete/ignore `barcodes/tp90` and `barcodes/tp90_diffstep` caches, which used invalid attention).
+- Re-run `ragtruth_dream_tda_pipeline.py` on fixed data.
+
+### Results (on original/invalid attention — for reference only)
+
+**Layer-dimension zigzag** (last diffusion step, 28 layers as graph sequence), 943 samples, 741 NON-HAL / 202 HAL:
+
+| pers_thresh | method            |  acc  |  auc  |   f1  | tpr@5%fpr |
+|-------------|-------------------|-------|-------|-------|-----------|
+| 3           | persistence_image | 0.788 | 0.684 | 0.286 | 0.175     |
+| 3           | betti_curve       | 0.751 | 0.670 | 0.319 | 0.175     |
+| 3           | entropy           | 0.667 | 0.656 | 0.411 | 0.225     |
+| 5           | persistence_image | 0.804 | 0.689 | 0.373 | 0.225     |
+| 5           | betti_curve       | 0.751 | 0.661 | 0.390 | 0.075     |
+| 7           | persistence_image | 0.788 | 0.688 | 0.286 | 0.200     |
+| 9           | persistence_image | 0.799 | 0.695 | 0.269 | 0.200     |
+| 11          | persistence_image | 0.778 | 0.681 | 0.160 | 0.125     |
+
+**Diffusion-step zigzag** (last layer, 11 captured steps as graph sequence), same 943 samples:
+
+| pers_thresh | method            |  acc  |  auc  |   f1  | tpr@5%fpr |
+|-------------|-------------------|-------|-------|-------|-----------|
+| 3           | persistence_image | 0.799 | 0.597 | 0.296 | 0.200     |
+| 5           | persistence_image | 0.804 | 0.689 | 0.373 | 0.225     |
+| 5           | betti_curve       | 0.751 | 0.661 | 0.390 | 0.075     |
+| 5           | entropy           | 0.624 | 0.599 | 0.311 | 0.100     |
+
+(Note: full diffstep table was truncated in logs; layer-dim table is complete.)
 
 ## Key Dependencies
 
